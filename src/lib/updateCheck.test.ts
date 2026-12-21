@@ -1,5 +1,5 @@
 // Tests for the update check, with the network call stubbed.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   check,
   isNewer,
@@ -8,6 +8,7 @@ import {
   parseVersion,
   RELEASES_PAGE,
   summary,
+  TIMEOUT,
   UpdateError,
 } from "./updateCheck";
 
@@ -101,8 +102,26 @@ describe("errors", () => {
       throw new TypeError("Load failed");
     }) as typeof fetch;
     await expect(check("v1.0.0", offline)).rejects.toThrow(
-      "Can't reach GitHub: Load failed. Check the internet connection.",
+      "Can't reach GitHub: Load failed. Check the internet connection, the computer's date and time, and any antivirus or VPN that inspects web traffic.",
     );
+  });
+  it("blames only the connection when the request times out", async () => {
+    vi.useFakeTimers();
+    try {
+      const hangs = ((_url: string, init: RequestInit) =>
+        new Promise((_, reject) => {
+          init.signal!.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          );
+        })) as typeof fetch;
+      const result = expect(check("v1.0.0", hangs)).rejects.toThrow(
+        /^Can't reach GitHub: the request timed out\. Check the internet connection\.$/,
+      );
+      await vi.advanceTimersByTimeAsync(TIMEOUT);
+      await result;
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("returns the dev-build result for a development version", async () => {
     const info = await check(

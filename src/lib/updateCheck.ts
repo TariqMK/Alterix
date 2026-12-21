@@ -79,13 +79,15 @@ export async function check(
       cache: "no-store",
     });
   } catch (e) {
-    const reason = ctrl.signal.aborted
-      ? "the request timed out"
-      : e instanceof Error
-        ? e.message
-        : String(e);
+    if (ctrl.signal.aborted)
+      throw new UpdateError(
+        "Can't reach GitHub: the request timed out. Check the internet connection.",
+      );
+    // The web view doesn't say why a request failed, so a rejected security
+    // certificate looks the same as being offline. The message covers both.
+    const reason = e instanceof Error ? e.message : String(e);
     throw new UpdateError(
-      `Can't reach GitHub: ${reason}. Check the internet connection.`,
+      `Can't reach GitHub: ${reason}. Check the internet connection, the computer's date and time, and any antivirus or VPN that inspects web traffic.`,
     );
   } finally {
     clearTimeout(timer);
